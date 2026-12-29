@@ -5,6 +5,7 @@ use windows_sys::Win32::Foundation::HANDLE;
 pub(crate) mod bindings;
 pub mod epoll;
 pub mod eventfd;
+pub mod lazy_mem;
 
 /// Cross-platform alias used by the rest of the codebase.  On Windows this
 /// is just [`HANDLE`] — the two names are interchangeable.

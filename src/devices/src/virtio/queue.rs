@@ -258,7 +258,18 @@ impl<'a> DescriptorChain<'a> {
             next: desc.next,
         };
 
-        if chain.is_valid() { Some(chain) } else { None }
+        if !chain.is_valid() {
+            return None;
+        }
+        // The kernel fails, rather than faults, on an uncommitted buffer it is handed, so what
+        // the guest gives a device is committed before any read or write reaches it.
+        // shortcut: a buffer spanning two memory regions is not committed here; such a buffer
+        // fails its I/O. Commit it region by region if a guest ever hands one out.
+        #[cfg(target_os = "windows")]
+        if let Ok(slice) = mem.get_slice(chain.addr, chain.len as usize) {
+            utils::windows::lazy_mem::ensure(slice.ptr_guard().as_ptr(), slice.len());
+        }
+        Some(chain)
     }
 
     fn is_valid(&self) -> bool {

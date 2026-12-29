@@ -2298,6 +2298,25 @@ pub fn create_guest_memory(
         }
     }
 
+    // Windows commits RAM up front and does not overcommit, so each VM would charge its whole
+    // RAM against the commit limit for its life. It is decommitted before anything is loaded
+    // into it, and committed where the guest or a device first touches it.
+    #[cfg(target_os = "windows")]
+    for region in guest_mem.iter() {
+        // SAFETY: the range is the region's own reservation, which lives as long as the VM,
+        // and nothing has been written to it yet.
+        unsafe {
+            utils::windows::lazy_mem::register(
+                region.start_addr().raw_value(),
+                region.as_ptr(),
+                region.len() as usize,
+            )
+        }
+        .map_err(|e| {
+            StartMicrovmError::GuestMemoryMmap(format!("failed to decommit guest RAM: {e}"))
+        })?;
+    }
+
     // Before anything is written to RAM, which this throws away.
     #[cfg(target_os = "macos")]
     let ram_in_blocks =

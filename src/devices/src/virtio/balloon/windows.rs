@@ -23,8 +23,14 @@ impl FreePageReclaim {
         ranges: Vec<FreeRange>,
     ) -> bool {
         self.release_with(mem, head, ranges, |range| {
-            // SAFETY: the range is guest memory, whose contents the guest has given up.
-            unsafe { DiscardVirtualMemory(range.host_addr.cast(), range.len) };
+            // Guest RAM committed on demand is decommitted, which gives back its commit charge
+            // too; what does not fill a chunk is discarded.
+            let parts = utils::windows::lazy_mem::release(range.host_addr, range.len)
+                .unwrap_or([(range.host_addr as usize, range.len), (0, 0)]);
+            for (addr, len) in parts.into_iter().filter(|(_, len)| *len > 0) {
+                // SAFETY: the range is guest memory, whose contents the guest has given up.
+                unsafe { DiscardVirtualMemory(addr as *mut _, len) };
+            }
         })
     }
 

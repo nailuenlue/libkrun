@@ -476,6 +476,15 @@ impl Vcpu {
                 }
                 Ok(VcpuEmulation::Handled)
             }
+            VcpuExitReason::MemoryAccess
+                if utils::windows::lazy_mem::commit_gpa(unsafe {
+                    // SAFETY: the context is valid after a `MemoryAccess` exit.
+                    (*self.whp_vcpu.memory_access_context()).Gpa
+                }) =>
+            {
+                // Guest RAM not committed yet: committed now, the access is retried on resume.
+                Ok(VcpuEmulation::Handled)
+            }
             VcpuExitReason::MemoryAccess => {
                 let bus = self
                     .mmio_bus
